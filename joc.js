@@ -6,22 +6,38 @@ const VITEZA = 150;
 // ===== TABLA ȘI SCORUL =====
 const tabla = document.getElementById("tabla");
 const ctx = tabla.getContext("2d");
-const scorText = document.getElementById("scor");   // <b id="scor"> din index.html
+const scorText = document.getElementById("scor");
+const recordText = document.getElementById("record");
 
 // ===== STAREA JOCULUI =====
-let sarpe = [
-  { x: 10, y: 10 },
-  { x: 9,  y: 10 },
-  { x: 8,  y: 10 }
-];
-let directie = { x: 1, y: 0 };
-let directieNoua = { x: 1, y: 0 };
-let scor = 0;
-let mancare = pozitieMancare();
+let sarpe, directie, directieNoua, scor, mancare;
+let gameOver = false;
+let cronometru = null;   // ține minte setInterval-ul, ca să-l putem opri
+
+// recordul rămâne salvat în browser și după refresh
+let record = Number(localStorage.getItem("snake-record")) || 0;
+recordText.textContent = record;
 
 // ===== FUNCȚII =====
+function jocNou() {
+  sarpe = [
+    { x: 10, y: 10 },
+    { x: 9,  y: 10 },
+    { x: 8,  y: 10 }
+  ];
+  directie = { x: 1, y: 0 };
+  directieNoua = { x: 1, y: 0 };
+  scor = 0;
+  scorText.textContent = scor;
+  mancare = pozitieMancare();
+  gameOver = false;
+
+  clearInterval(cronometru);
+  cronometru = setInterval(pas, VITEZA);
+  deseneaza();
+}
+
 function pozitieMancare() {
-  // alege un pătrățel la întâmplare, dar nu unul pe care stă șarpele
   let poz;
   do {
     poz = {
@@ -41,9 +57,9 @@ function deseneazaMancare() {
   ctx.fillStyle = "#ff5c5c";
   ctx.beginPath();
   ctx.arc(
-    mancare.x * MARIME_CELULA + MARIME_CELULA / 2,   // centrul pătrățelului
+    mancare.x * MARIME_CELULA + MARIME_CELULA / 2,
     mancare.y * MARIME_CELULA + MARIME_CELULA / 2,
-    MARIME_CELULA / 2 - 2,                           // raza cercului
+    MARIME_CELULA / 2 - 2,
     0, Math.PI * 2
   );
   ctx.fill();
@@ -61,46 +77,47 @@ function deseneazaSarpe() {
   });
 }
 
+function deseneazaGameOver() {
+  ctx.fillStyle = "rgba(0, 0, 0, 0.7)";          // strat negru semi-transparent
+  ctx.fillRect(0, 0, tabla.width, tabla.height);
+
+  ctx.fillStyle = "#ff5c5c";
+  ctx.font = "bold 36px Arial";
+  ctx.textAlign = "center";
+  ctx.fillText("GAME OVER", tabla.width / 2, tabla.height / 2 - 10);
+
+  ctx.fillStyle = "#e0e0e0";
+  ctx.font = "16px Arial";
+  ctx.fillText("Apasă Space pentru joc nou", tabla.width / 2, tabla.height / 2 + 25);
+}
+
 function deseneaza() {
   deseneazaTabla();
   deseneazaMancare();
   deseneazaSarpe();
+  if (gameOver) deseneazaGameOver();
+}
+
+function terminaJocul() {
+  gameOver = true;
+  clearInterval(cronometru);   // oprește mișcarea
+
+  if (scor > record) {
+    record = scor;
+    recordText.textContent = record;
+    localStorage.setItem("snake-record", record);
+  }
+
+  deseneaza();
 }
 
 function pas() {
   directie = directieNoua;
 
   const cap = sarpe[0];
-  let capNou = { x: cap.x + directie.x, y: cap.y + directie.y };
+  const capNou = { x: cap.x + directie.x, y: cap.y + directie.y };
 
-  // deocamdată trece prin pereți (la Commit 6 devine game over)
-  capNou.x = (capNou.x + NR_CELULE) % NR_CELULE;
-  capNou.y = (capNou.y + NR_CELULE) % NR_CELULE;
-
-  sarpe.unshift(capNou);
-
-  if (capNou.x === mancare.x && capNou.y === mancare.y) {
-    // a mâncat: NU scoatem coada, deci șarpele crește cu 1
-    scor = scor + 1;
-    scorText.textContent = scor;
-    mancare = pozitieMancare();
-  } else {
-    sarpe.pop();
-  }
-
-  deseneaza();
-}
-
-// ===== TASTE =====
-document.addEventListener("keydown", function (e) {
-  let d = null;
-
-  if (e.key === "ArrowUp"    || e.key === "w" || e.key === "W") d = { x: 0,  y: -1 };
-  if (e.key === "ArrowDown"  || e.key === "s" || e.key === "S") d = { x: 0,  y: 1 };
-  if (e.key === "ArrowLeft"  || e.key === "a" || e.key === "A") d = { x: -1, y: 0 };
-  if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") d = { x: 1,  y: 0 };
-
-  if (d === null) return;
-  e.preventDefault();
-
-  if (d.x === -directie.x && d.y === -directie.y) return;
+  // 1) s-a lovit de perete?
+  const ieseDinTabla =
+    capNou.x < 0 || capNou.x >= NR_CELULE ||
+    capNou.y
